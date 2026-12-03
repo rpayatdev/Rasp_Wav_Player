@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 REQUIREMENTS = json.loads(Path(__file__).with_name("requirements.json").read_text())
 
@@ -56,7 +57,7 @@ def build_requirements():
     req = REQUIREMENTS
     return {
         "build-essential": "", "cmake": req["cmake"], "pkg-config": "", "git": "",
-        "libmpv-dev": req["mpv"], "libgpiod-dev": req["gpiod"], "libicu-dev": "",
+        "libmpv2": req["mpv"], "libgpiod-dev": req["gpiod"], "libicu-dev": "",
         "qt6-base-dev": req["qt"], "qt6-declarative-dev": req["qt"],
         "qt6-wayland": req["qt"], "qt6-translations-l10n": "",
         "alsa-utils": "", "usbutils": "",
@@ -90,6 +91,28 @@ def verify_loader(binary):
     if result.returncode or "not found" in result.stdout + result.stderr:
         raise RuntimeError("Dynamische Bibliotheken fehlen oder passen nicht zum Programm: "
                            + (result.stdout + result.stderr).strip())
+
+
+def prepare_mpv_header(source):
+    # libmpv-dev pulls in FFmpeg, JACK and PipeWire development packages.
+    # The player only needs the public client header and the runtime library.
+    if subprocess.run(["pkg-config", "--exists", f"mpv >= {REQUIREMENTS['mpv_client']}"],
+                      check=False).returncode == 0:
+        return
+    header = source / "build-deps/include/mpv/client.h"
+    if header.is_file():
+        return
+    header.parent.mkdir(parents=True, exist_ok=True)
+    print("libmpv-Client-Header aus dem APT-Paket holen", flush=True)
+    with tempfile.TemporaryDirectory(prefix="mpv-", dir=header.parent) as work:
+        work = Path(work)
+        subprocess.run(["apt-get", "download", "libmpv-dev"], cwd=work, check=True)
+        packages = list(work.glob("libmpv-dev_*.deb"))
+        if len(packages) != 1:
+            raise RuntimeError("APT hat kein eindeutiges libmpv-dev-Paket heruntergeladen.")
+        extracted = work / "extracted"
+        subprocess.run(["dpkg-deb", "-x", packages[0], extracted], check=True)
+        (extracted / "usr/include/mpv/client.h").replace(header)
 
 
 def install(packages=None):
@@ -146,3 +169,5 @@ if __name__ == "__main__":
         verify_loader(args.runtime)
     else:
         install()
+        if sys.platform == "linux":
+            prepare_mpv_header(Path(__file__).resolve().parents[1])

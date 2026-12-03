@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from update import Updater
-from platform_deps import install, missing_packages
+from platform_deps import build_requirements, install, missing_packages, prepare_mpv_header
 
 
 class UpdateTest(unittest.TestCase):
@@ -227,6 +227,31 @@ class UpdateTest(unittest.TestCase):
                 install()
         self.assertEqual([call.args[0] for call in commands.call_args_list], [
             ["apt-get", "update"], ["apt-get", "-s", "install", "--no-install-recommends", "libmpv-dev"]])
+
+    def test_F20_build_downloads_mpv_header_without_installing_dev_package(self):
+        self.assertIn("libmpv2", build_requirements())
+        self.assertNotIn("libmpv-dev", build_requirements())
+
+        def dependency_command(args, **kwargs):
+            if args[0] == "pkg-config":
+                return subprocess.CompletedProcess(args, 1)
+            if args[:2] == ["apt-get", "download"]:
+                (kwargs["cwd"] / "libmpv-dev_0.40.0_armhf.deb").touch()
+            elif args[:2] == ["dpkg-deb", "-x"]:
+                client_header = args[3] / "usr/include/mpv/client.h"
+                client_header.parent.mkdir(parents=True)
+                client_header.write_text("client header")
+            else:
+                self.fail(f"Unexpected package command: {args}")
+            return subprocess.CompletedProcess(args, 0)
+
+        with patch("platform_deps.subprocess.run", side_effect=dependency_command) as commands:
+            prepare_mpv_header(self.root)
+            prepare_mpv_header(self.root)
+        header = self.root / "build-deps/include/mpv/client.h"
+        self.assertEqual(header.read_text(), "client header")
+        downloads = [call.args[0] for call in commands.call_args_list if call.args[0][0] == "apt-get"]
+        self.assertEqual(downloads, [["apt-get", "download", "libmpv-dev"]])
 
     @unittest.skipUnless(shutil.which("node"), "Legacy runtime requires Node")
     def test_F20_bootstrap_archives_legacy_after_pull(self):

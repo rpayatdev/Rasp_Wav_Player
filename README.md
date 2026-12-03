@@ -48,7 +48,7 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software AOS_AUDIO_DRIVER=null \
 python3 -m unittest discover -s scripts -p 'test_*.py' -v
 ```
 
-Das Buildskript ergänzt Homebrew-Suchpfade für Qt, ICU und pkg-config. Direkte CMake-Builds müssen dieselben Suchpfade setzen. Auf dem Pi zuerst `python3 scripts/platform_deps.py`, dann das Buildskript ausführen. Tests mit echtem libmpv verwenden den Null-Ausgang und benötigen keine Soundkarte. Bildartefakte entstehen unter `build/artifacts`. Die ARM-/Distro-Buildmatrix steht in `.github/workflows/native.yml`; konfigurierte CI-Jobs sind kein Beleg für bereits bestandene Hardwaretests.
+Das Buildskript ergänzt Homebrew-Suchpfade für Qt, ICU und pkg-config. Direkte CMake-Builds müssen dieselben Suchpfade setzen. Auf dem Pi zuerst `python3 scripts/platform_deps.py`, dann das Buildskript ausführen. Der Pi-Build verwendet die Laufzeitbibliothek `libmpv2`. Fehlt der Client-Header, holt der Installer ihn über APT in den Buildordner. Das Entwicklungspaket und seine zusätzlichen Abhängigkeiten bleiben aus der Paketinstallation heraus. Tests mit echtem libmpv verwenden den Null-Ausgang und benötigen keine Soundkarte. Bildartefakte entstehen unter `build/artifacts`. Die ARM-/Distro-Buildmatrix steht in `.github/workflows/native.yml`.
 
 ## Audio und Diagnose
 

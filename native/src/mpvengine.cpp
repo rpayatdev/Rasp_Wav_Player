@@ -6,6 +6,8 @@
 #include <clocale>
 #include <cmath>
 
+static_assert(MPV_CLIENT_API_VERSION >= MPV_MAKE_VERSION(2, 0), "libmpv client API 2.0 is required");
+
 MpvEngine::MpvEngine(QObject *parent, const QString &captureFile) : AudioEngine(parent), m_captureFile(captureFile) {
     m_sampleTimer.setInterval(200);
     connect(&m_sampleTimer, &QTimer::timeout, this, &MpvEngine::sample);

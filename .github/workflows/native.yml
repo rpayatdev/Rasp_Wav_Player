@@ -1,0 +1,50 @@
+name: Native player
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            image: debian:bookworm
+          - platform: linux/arm64
+            image: debian:bookworm
+          - platform: linux/arm64
+            image: debian:trixie
+          - platform: linux/arm/v7
+            image: debian:bookworm
+          - platform: linux/arm/v7
+            image: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - name: Compile and test with real distro Qt, libmpv and libgpiod
+        run: |
+          docker run --rm --platform '${{ matrix.platform }}' \
+            -v "$PWD:/src" -w /src '${{ matrix.image }}' sh -ec '
+              apt-get update
+              apt-get install -y --no-install-recommends python3 ca-certificates locales nodejs
+              localedef -i de_DE -f UTF-8 de_DE.UTF-8
+              python3 scripts/platform_deps.py
+              cmake -S . -B /tmp/aos-build -DCMAKE_BUILD_TYPE=Debug
+              cmake --build /tmp/aos-build --parallel 2
+              ctest --test-dir /tmp/aos-build --output-on-failure
+              python3 -m unittest discover -s scripts -p "test_*.py" -v
+              LC_ALL=de_DE.UTF-8 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software AOS_AUDIO_DRIVER=null \
+                AOS_DATA_DIR=/tmp/aos-smoke /tmp/aos-build/aos-player --self-test
+            '
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install cmake pkgconf qtbase qtdeclarative qtsvg mpv
+      - run: sh scripts/build-native.sh -DAOS_GPIO=OFF
+      - run: LC_ALL=de_DE.UTF-8 QT_QPA_PLATFORM=offscreen AOS_AUDIO_DRIVER=null AOS_DATA_DIR=/tmp/aos-smoke build/aos-player --self-test
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-layout-images
+          path: build/artifacts/*.png

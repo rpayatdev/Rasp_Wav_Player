@@ -1,0 +1,6 @@
+<RCC><qresource prefix="/qml">
+  <file alias="Main.qml">qml/Main.qml</file>
+  <file alias="FileList.qml">qml/FileList.qml</file>
+  <file alias="TitleText.qml">qml/TitleText.qml</file>
+  <file alias="TouchSlider.qml">qml/TouchSlider.qml</file>
+</qresource></RCC>

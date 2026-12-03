@@ -4,17 +4,16 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "build": "npm --prefix rasp_wav_player run build",
+    "build": "python3 scripts/update.py --bootstrap",
     "build:ui": "npm --prefix rasp_wav_player run build",
-    "install:ui": "npm --prefix rasp_wav_player install",
-    "postinstall": "npm run install:ui",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "install:ui": "npm --prefix rasp_wav_player ci",
+    "test": "sh scripts/build-native.sh"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
-  "description": "",
+  "description": "Native Qt WAV player; npm commands only bridge the previous updater and UI reference.",
   "dependencies": {
     "express": "^5.1.0",
     "ws": "^8.18.0"

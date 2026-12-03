@@ -109,19 +109,28 @@ def install(packages=None):
         prefix = ["sudo"]
     else:
         raise RuntimeError("Für die fehlenden Pakete ist eine sichtbare sudo-Abfrage erforderlich.")
-    print("Benötigte Pakete:", ", ".join(f"{n} ≥ {v}" if v else n for n, v in missing.items()), flush=True)
+    print("Erforderliche Pakete:", ", ".join(f"{n} >= {v}" if v else n for n, v in missing.items()), flush=True)
     subprocess.run(prefix + ["apt-get", "update"], check=True)
-    command = ["apt-get", "install", "--no-install-recommends", "--no-remove", *missing]
-    simulation = subprocess.run(["apt-get", "-s", *command[1:]], capture_output=True, text=True, check=False)
+    apt_env = {**os.environ, "LC_ALL": "C"}
+    apt_options = ["install", "--no-install-recommends"]
+    # In a dry run APT can print the proposed removals. The real install
+    # still rejects them, including changes in the solver's plan.
+    simulation = subprocess.run(["apt-get", "-s", *apt_options, *missing],
+                                env=apt_env, capture_output=True, text=True, check=False)
     if simulation.returncode:
-        raise RuntimeError(simulation.stderr.strip() or "APT kann die Paketabhängigkeiten nicht auflösen.")
+        detail = simulation.stderr.strip() or simulation.stdout.strip()
+        raise RuntimeError(detail or "APT kann die Paketabhängigkeiten nicht auflösen.")
+    removals = [line.split()[1] for line in simulation.stdout.splitlines()
+                if line.startswith(("Remv ", "Purg "))]
+    if removals:
+        raise RuntimeError("APT würde " + ", ".join(removals) + " entfernen. Die Installation wurde abgebrochen.")
     for name, minimum in missing.items():
-        policy = subprocess.check_output(["apt-cache", "policy", name], text=True, env={**os.environ, "LC_ALL": "C"})
+        policy = subprocess.check_output(["apt-cache", "policy", name], text=True, env=apt_env)
         candidate = next((line.split(":", 1)[1].strip() for line in policy.splitlines()
                           if line.strip().startswith("Candidate:")), "")
         if not candidate or candidate == "(none)" or not meets(candidate, minimum):
             raise RuntimeError(f"Kein passendes Paket für {name} (Minimum {minimum or 'verfügbar'}, Kandidat {candidate or 'keiner'}).")
-    subprocess.run(prefix + command, check=True)
+    subprocess.run(prefix + ["apt-get", *apt_options, "--no-remove", *missing], check=True)
     remaining = missing_packages(packages)
     if remaining:
         raise RuntimeError("Nach der Installation fehlen weiterhin: " + ", ".join(remaining))

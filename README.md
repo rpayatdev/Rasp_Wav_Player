@@ -29,7 +29,7 @@ Vor der ersten Aktualisierung den alten Player über **×** schließen. Die best
 ./aos.sh --diagnostics     # ZIP für die Diagnose erzeugen
 ```
 
-Der Normalstart prüft die Laufzeitpakete lokal und startet direkt. APT und Compiler kommen bei einer neuen Version oder fehlenden beziehungsweise zu alten Paketen zum Einsatz. Der neue Updater lädt `origin/main` und baut aus einem separaten Git-Archiv. Aktive und vorherige Releases liegen unter `.aos/current` und `.aos/previous`, Startfehler unter `.aos/logs/startup.log`. Zur lokalen Entwicklung lässt sich mit `./aos_setup.sh --local` direkt bauen.
+Der Normalstart prüft die Laufzeitpakete lokal und startet direkt. Die Start- und Update-Skripte setzen UTF-8 für Python. APT und Compiler kommen bei einer neuen Version oder fehlenden beziehungsweise zu alten Paketen zum Einsatz. Wenn die APT-Vorschau Paketentfernungen vorsieht, meldet der Installer die betroffenen Namen und bricht vor der Installation ab. Der neue Updater lädt `origin/main` und baut aus einem separaten Git-Archiv. Aktive und vorherige Releases liegen unter `.aos/current` und `.aos/previous`, Startfehler unter `.aos/logs/startup.log`. Zur lokalen Entwicklung lässt sich mit `./aos_setup.sh --local` direkt bauen.
 
 ## Entwicklung auf dem Mac
 
@@ -51,6 +51,8 @@ python3 -m unittest discover -s scripts -p 'test_*.py' -v
 Das Buildskript ergänzt Homebrew-Suchpfade für Qt, ICU und pkg-config. Direkte CMake-Builds müssen dieselben Suchpfade setzen. Auf dem Pi zuerst `python3 scripts/platform_deps.py`, dann das Buildskript ausführen. Tests mit echtem libmpv verwenden den Null-Ausgang und benötigen keine Soundkarte. Bildartefakte entstehen unter `build/artifacts`. Die ARM-/Distro-Buildmatrix steht in `.github/workflows/native.yml`; konfigurierte CI-Jobs sind kein Beleg für bereits bestandene Hardwaretests.
 
 ## Audio und Diagnose
+
+Wenn sich beim Klick auf die Desktop-Verknüpfung kein Fenster öffnet, stehen Fehler des Starters in `.aos/logs/startup.log` und frühe Terminal- und Programmfehler bei Desktop-Starts in `.aos/logs/launcher.log`. Für einen sichtbaren Installationsversuch ein Terminal auf dem Pi-Desktop öffnen und im Projektordner `./aos.sh 2>&1 | tee "$HOME/aos-start-pi.log"` ausführen. Die Ausgabe enthält auch Fehler von APT und beim Kompilieren.
 
 Standardmäßig wird das Standard-Audiogerät der Sitzung verwendet. Keine feste ALSA-Karte, Normalisierung oder neue Abtastrate wird erzwungen. Nach Identifikation kann in `.aos/settings.ini` gesetzt werden:
 

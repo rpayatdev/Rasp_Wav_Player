@@ -24,6 +24,8 @@ jobs:
         run: |
           docker run --rm --platform '${{ matrix.platform }}' \
             -v "$PWD:/src" -w /src '${{ matrix.image }}' sh -ec '
+              export DEBIAN_FRONTEND=noninteractive
+              printf "%s\n" "APT::Get::Assume-Yes \"true\";" > /etc/apt/apt.conf.d/99aos-ci
               apt-get update
               apt-get install -y --no-install-recommends python3 ca-certificates locales nodejs
               localedef -i de_DE -f UTF-8 de_DE.UTF-8

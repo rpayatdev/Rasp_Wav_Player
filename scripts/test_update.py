@@ -1,14 +1,17 @@
 """Failure-injection tests: the active release must survive every failed update."""
+import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from update import Updater
-from platform_deps import missing_packages
+from platform_deps import install, missing_packages
 
 
 class UpdateTest(unittest.TestCase):
@@ -146,6 +149,34 @@ class UpdateTest(unittest.TestCase):
                                 capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout, "previous release started")
 
+    def test_F20_desktop_launcher_records_python_startup_failure(self):
+        repository = Path(__file__).resolve().parents[1]
+        shutil.copy2(repository / "aos.sh", self.root)
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/update.py").write_text("raise ImportError('startup fixture')\n")
+        logs = self.updater.state / "logs"
+        logs.mkdir()
+        log = logs / "launcher.log"
+        log.write_text("x" * (256 * 1024 + 1))
+        result = subprocess.run([self.root / "aos.sh"], cwd=self.root.parent, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ImportError: startup fixture", log.read_text())
+        self.assertEqual((logs / "launcher.log.1").stat().st_size, 256 * 1024 + 1)
+
+    def test_F20_shell_entrypoints_use_utf8_with_ascii_locale(self):
+        repository = Path(__file__).resolve().parents[1]
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/update.py").write_text(
+            "import sys\nassert sys.flags.utf8_mode == 1\nprint('Größe ≥ 1')\n", encoding="utf-8")
+        env = {**os.environ, "LC_ALL": "C", "PYTHONCOERCECLOCALE": "0",
+               "PYTHONUTF8": "0", "PYTHONIOENCODING": "ascii"}
+        for name in ("aos.sh", "aos_setup.sh"):
+            with self.subTest(entrypoint=name):
+                shutil.copy2(repository / name, self.root)
+                result = subprocess.run([self.root / name], cwd=self.root.parent, env=env,
+                                        capture_output=True, encoding="utf-8", check=True)
+                self.assertEqual(result.stdout.strip(), "Größe ≥ 1")
+
     def test_F20_retry_after_package_failure_keeps_candidate(self):
         self.updater.pending.write_text(json.dumps({"commit": "new"}))
         with patch("update.platform_info"), patch("update.sys.stdin.isatty", return_value=False), \
@@ -170,6 +201,32 @@ class UpdateTest(unittest.TestCase):
         with patch("platform_deps.subprocess.run", return_value=query), patch("platform_deps.meets",
                 side_effect=lambda version, _: version == "6.4.2"):
             self.assertEqual(missing_packages(packages), {"libmpv2": "0.35", "libgpiod-dev": "1.6"})
+
+    def test_F20_dependency_install_reaches_apt_with_ascii_stdout(self):
+        candidate = subprocess.CompletedProcess([], 0, "  Candidate: 0.35.1\n", "")
+        with io.TextIOWrapper(io.BytesIO(), encoding="ascii") as console, \
+                patch.object(sys, "stdout", console), patch.object(sys, "platform", "linux"), \
+                patch("platform_deps.platform_info", return_value=("12", "armhf")), \
+                patch("platform_deps.os.geteuid", return_value=0), \
+                patch("platform_deps.missing_packages", side_effect=[{"libmpv-dev": "0.35"}, {}]), \
+                patch("platform_deps.subprocess.run", return_value=candidate) as commands:
+            install()
+            self.assertIn(b"libmpv-dev >= 0.35", console.buffer.getvalue())
+            commands.assert_any_call(["apt-get", "install", "--no-install-recommends", "--no-remove", "libmpv-dev"],
+                                     check=True)
+
+    def test_F20_dependency_install_reports_removals_before_installing(self):
+        apt_update = subprocess.CompletedProcess([], 0)
+        simulation = subprocess.CompletedProcess([], 0, "Remv existing-audio [1.0]\nPurg existing-gpio [2.0]\n", "")
+        with patch.object(sys, "platform", "linux"), \
+                patch("platform_deps.platform_info", return_value=("13", "armhf")), \
+                patch("platform_deps.os.geteuid", return_value=0), \
+                patch("platform_deps.missing_packages", return_value={"libmpv-dev": "0.35"}), \
+                patch("platform_deps.subprocess.run", side_effect=[apt_update, simulation]) as commands:
+            with self.assertRaisesRegex(RuntimeError, "existing-audio, existing-gpio"):
+                install()
+        self.assertEqual([call.args[0] for call in commands.call_args_list], [
+            ["apt-get", "update"], ["apt-get", "-s", "install", "--no-install-recommends", "libmpv-dev"]])
 
     @unittest.skipUnless(shutil.which("node"), "Legacy runtime requires Node")
     def test_F20_bootstrap_archives_legacy_after_pull(self):
@@ -198,7 +255,10 @@ class UpdateTest(unittest.TestCase):
             folder.mkdir(parents=True)
             (folder / "index.js").write_text("")
         updater = Updater(repo)
-        updater.stage(from_checkout=True)
+        result = subprocess.run([sys.executable, Path(__file__).with_name("update.py"), "--repo-root", repo, "--bootstrap"],
+                                env={**os.environ, "PYTHONIOENCODING": "ascii"}, capture_output=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(updater.pending_revision(), updater.checkout_revision())
         backup = updater.fallback()
         self.assertEqual(json.loads((backup / "release.json").read_text())["commit"], legacy)
         self.assertEqual((backup / "src/rasp_wav_player/dist/assets/player.js").read_text(), "old build")

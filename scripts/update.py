@@ -287,7 +287,7 @@ class Updater:
                 terminal = shutil.which("x-terminal-emulator")
                 if not terminal or not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
                     raise RuntimeError("Für die Installation ist ein Desktop-Terminal mit sudo erforderlich.")
-                command = [terminal, "-T", "AOS WAV Player – Installation", "-e",
+                command = [terminal, "-T", "AOS WAV Player - Installation", "-e",
                            sys.executable, Path(__file__).resolve(), "--repo-root", self.root,
                            "--setup-and-launch", "--", *args]
                 run(command)
@@ -345,7 +345,7 @@ class Updater:
         log = logdir / "startup.log"
         if log.exists() and log.stat().st_size > 256 * 1024:
             log.replace(log.with_suffix(".log.1"))
-        with log.open("a", encoding="utf-8") as file:
+        with log.open("a", encoding="utf-8", errors="backslashreplace") as file:
             file.write(f"{datetime.datetime.now().astimezone().isoformat()} {message}\n")
         if not sys.stdin.isatty() and shutil.which("notify-send"):
             with contextlib.suppress(OSError, subprocess.TimeoutExpired):
@@ -385,4 +385,8 @@ def main():
 
 
 if __name__ == "__main__":
+    # A desktop terminal can start the installer with its own environment.
+    os.environ.update(PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     sys.exit(main())

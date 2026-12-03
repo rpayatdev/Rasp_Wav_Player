@@ -149,6 +149,85 @@ private slots:
         player.loadRoot(QUrl::fromLocalFile(second.path()));
         QTRY_COMPARE(player.currentName(), QString("second.wav"));
     }
+    void F03_folderNavigationStopsPlayback() {
+        QTemporaryDir directory;
+        QVERIFY(fixtureFile(directory.filePath("Intro.wav")));
+        QVERIFY(fixtureFile(directory.filePath("Set 2/Song.wav")));
+        QVERIFY(fixtureFile(directory.filePath("Set 2/Zugabe/Finale.wav")));
+        QVERIFY(fixtureFile(directory.filePath("Set 10/Song.wav")));
+        FakeAudio audio;
+        PlayerController player(&audio);
+        QVERIFY(player.initialize());
+        QSignalSpy folderScroll(&player, &PlayerController::folderScrollRequested);
+        player.loadRoot(QUrl::fromLocalFile(directory.path()));
+        QTRY_COMPARE(player.currentName(), QString("Intro.wav"));
+        QVERIFY(!player.canGoUp());
+        audio.makeReady();
+        player.setVolume(0.62);
+        player.toggleFromGpio();
+        QVERIFY(player.isPlaying());
+        emit audio.position(audio.generation, 45.25);
+
+        player.selectDirectory("Set 2/Zugabe");
+        QVERIFY(player.isPlaying());
+        player.selectDirectory("Set 2");
+        QVERIFY(player.isScanning());
+        QVERIFY(!player.isPlaying());
+        QVERIFY(audio.isPaused);
+        QCOMPARE(player.positionSeconds(), 0.0);
+        player.toggleFromGpio();
+        QVERIFY(!player.isPlaying());
+        QTRY_COMPARE(player.currentName(), QString("Song.wav"));
+        QCOMPARE(player.selectedDirectory(), QString("Set 2"));
+        QCOMPARE(player.directoryDisplayPath(), player.rootName() + "/Set 2");
+        QCOMPARE(player.tracks().size(), 1);
+        QCOMPARE(player.folders().size(), 1);
+        QCOMPARE(audio.lastVolume, 0.62);
+        audio.makeReady();
+        QVERIFY(player.ready());
+        QVERIFY(!player.isPlaying());
+
+        player.selectDirectory("Set 2/Zugabe");
+        QTRY_COMPARE(player.currentName(), QString("Finale.wav"));
+        player.goUp();
+        QTRY_COMPARE(player.currentName(), QString("Song.wav"));
+        QCOMPARE(folderScroll.takeLast().at(0).toInt(), 0);
+        player.goUp();
+        QTRY_COMPARE(player.currentName(), QString("Intro.wav"));
+        QCOMPARE(folderScroll.takeLast().at(0).toInt(), 0);
+        QVERIFY(!player.canGoUp());
+        player.goUp();
+        QVERIFY(!player.isScanning());
+    }
+    void F03_removedFolderKeepsLastDirectory() {
+        QTemporaryDir directory;
+        QVERIFY(fixtureFile(directory.filePath("Intro.wav")));
+        QVERIFY(QDir(directory.path()).mkdir("Entfernt"));
+        FakeAudio audio;
+        PlayerController player(&audio);
+        QVERIFY(player.initialize());
+        player.loadRoot(QUrl::fromLocalFile(directory.path()));
+        QTRY_COMPARE(player.currentName(), QString("Intro.wav"));
+        audio.makeReady();
+        player.toggle();
+        QVERIFY(player.isPlaying());
+
+        QVERIFY(QDir(directory.path()).rmdir("Entfernt"));
+        player.selectDirectory("Entfernt");
+        QTRY_VERIFY(!player.isScanning());
+        QVERIFY(!player.isPlaying());
+        QVERIFY(!player.ready());
+        QCOMPARE(player.directoryDisplayPath(), player.rootName());
+        QCOMPARE(player.tracks().size(), 1);
+        QCOMPARE(player.currentIndex(), -1);
+        QCOMPARE(player.errors().size(), 1);
+        QVERIFY(player.errors().first().toMap().value("message").toString().contains("Entfernt"));
+        player.dismissError();
+        player.selectTrack(0);
+        audio.makeReady();
+        QVERIFY(player.ready());
+        QVERIFY(!player.isPlaying());
+    }
 };
 QTEST_GUILESS_MAIN(PlayerTest)
 #include "test_player.moc"

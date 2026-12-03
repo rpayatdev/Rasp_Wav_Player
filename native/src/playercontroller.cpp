@@ -1,6 +1,8 @@
 #include "playercontroller.h"
 #include "wavcache.h"
 #include <QDebug>
+#include <QDir>
+#include <QFileInfo>
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
@@ -75,12 +77,15 @@ bool PlayerController::initialize() {
     return m_initialized;
 }
 const aos::Track *PlayerController::track() const {
-    if (m_folder < 0 || m_folder >= m_library.folders.size()) return nullptr;
-    const auto &tracks = m_library.folders[m_folder].tracks;
+    const auto &tracks = m_directory.tracks;
     return m_index < 0 || m_index >= tracks.size() ? nullptr : &tracks[m_index];
 }
 QString PlayerController::selectedDirectory() const {
-    return m_folder < 0 ? QString() : m_library.folders[m_folder].relativePath;
+    return canGoUp() ? QDir(m_rootPath).relativeFilePath(m_directory.path) : QString();
+}
+QString PlayerController::directoryDisplayPath() const {
+    if (!canGoUp()) return m_rootName;
+    return (m_rootName.endsWith('/') ? m_rootName : m_rootName + '/') + selectedDirectory();
 }
 QString PlayerController::currentName() const { return track() ? aos::displayName(*track()) : QStringLiteral("Kein Track gewählt"); }
 bool PlayerController::ready() const {
@@ -108,53 +113,67 @@ void PlayerController::reset() {
 }
 void PlayerController::loadRoot(const QUrl &url) {
     if (!url.isLocalFile() || m_closing) return;
+    const QString path = url.toLocalFile();
+    if (!path.isEmpty()) openDirectory(QDir::cleanPath(path), {});
+}
+void PlayerController::selectDirectory(const QString &relativePath) {
+    if (m_scanning || m_closing || m_rootPath.isEmpty() || QDir::isAbsolutePath(relativePath)) return;
+    const QString path = QDir(m_rootPath).filePath(relativePath);
+    const auto &folders = m_directory.folders;
+    if (std::any_of(folders.cbegin(), folders.cend(), [&path](const auto &folder) { return folder.path == path; }))
+        openDirectory(path, m_rootPath);
+}
+void PlayerController::goUp() {
+    if (m_scanning || m_closing || !canGoUp()) return;
+    openDirectory(QFileInfo(m_directory.path).absolutePath(), m_rootPath, m_directory.path);
+}
+void PlayerController::openDirectory(const QString &path, const QString &root, const QString &revealChild) {
     if (m_scanCancel) m_scanCancel->store(true);
     m_scanCancel = std::make_shared<std::atomic_bool>(false);
     const auto cancel = m_scanCancel;
     const quint64 generation = ++m_scanGeneration;
     if (m_cache) m_cache->clear();
-    reset(); m_library = {}; m_folders.clear(); m_tracks.clear(); m_folder = -1; m_index = -1;
     m_scanning = true;
-    emit libraryChanged(); emit tracksChanged(); emit selectionChanged(); emit stateChanged();
-    auto *watcher = new QFutureWatcher<aos::Library>(this);
-    connect(watcher, &QFutureWatcher<aos::Library>::finished, this, [this, watcher, generation] {
-        const auto library = watcher->result(); watcher->deleteLater();
+    m_index = -1;
+    reset();
+    emit selectionChanged();
+    auto *watcher = new QFutureWatcher<aos::DirectoryListing>(this);
+    connect(watcher, &QFutureWatcher<aos::DirectoryListing>::finished, this,
+            [this, watcher, generation, path, root, revealChild] {
+        watcher->deleteLater();
         if (generation != m_scanGeneration || m_closing) return;
         m_scanning = false;
-        if (!library.error.isEmpty()) {
-            reportError(QStringLiteral("Ordnerfehler"), library.error);
-        } else {
-            installLibrary(library);
+        auto listing = watcher->result();
+        if (!listing.error.isEmpty()) {
+            reportError(QStringLiteral("Ordnerfehler"), listing.error);
+            emit stateChanged();
+            return;
         }
-        emit stateChanged();
-    });
-    const QString path = url.toLocalFile();
-    watcher->setFuture(QtConcurrent::run([path, cancel] { return aos::scanLibrary(path, cancel); }));
-}
-void PlayerController::installLibrary(const aos::Library &library) {
-    m_library = library; m_folders.clear();
-    for (const auto &folder : m_library.folders) {
-        const QString label = folder.relativePath.isEmpty() ? library.rootName : folder.relativePath;
-        m_folders.append(QVariantMap{{"path", folder.relativePath}, {"name", label},
-            {"fullPath", folder.relativePath.isEmpty() ? library.rootPath : library.rootPath + '/' + folder.relativePath}});
-    }
-    emit libraryChanged();
-    if (!m_library.folders.isEmpty()) selectDirectory(QString());
-}
-void PlayerController::selectDirectory(const QString &relativePath) {
-    if (m_scanning || m_closing) return;
-    for (int i = 0; i < m_library.folders.size(); ++i) {
-        if (m_library.folders[i].relativePath != relativePath) continue;
-        if (m_cache) m_cache->clear();
-        reset(); m_folder = i; m_index = -1; m_tracks.clear();
-        for (const auto &track : m_library.folders[i].tracks)
+        if (root.isEmpty()) {
+            m_rootPath = listing.path;
+            const QString name = QFileInfo(path).fileName();
+            m_rootName = name.isEmpty() ? m_rootPath : name;
+        }
+        m_directory = std::move(listing);
+        m_folders.clear();
+        m_tracks.clear();
+        const QDir rootDirectory(m_rootPath);
+        int revealIndex = -1;
+        for (const auto &folder : m_directory.folders) {
+            if (folder.path == revealChild) revealIndex = m_folders.size();
+            m_folders.append(QVariantMap{{"name", folder.name}, {"path", rootDirectory.relativeFilePath(folder.path)},
+                                        {"fullPath", folder.path}});
+        }
+        for (const auto &track : m_directory.tracks)
             m_tracks.append(QVariantMap{{"name", aos::displayName(track)}, {"path", track.path}, {"size", track.size}});
+        emit libraryChanged();
         emit tracksChanged();
+        emit folderScrollRequested(revealIndex);
         if (!m_tracks.isEmpty()) selectTrack(0);
-        else emit selectionChanged();
+        else emit stateChanged();
         emit scrollRequested(QStringLiteral("top"));
-        return;
-    }
+    });
+    watcher->setFuture(QtConcurrent::run([path, root, cancel] { return aos::scanDirectory(path, root, cancel); }));
 }
 void PlayerController::selectTrack(int index) {
     if (m_closing || m_scanning || index < 0 || index >= m_tracks.size()) return;
@@ -165,7 +184,7 @@ void PlayerController::selectTrack(int index) {
     qInfo() << "Prepare" << m_generation << track()->path;
     m_audio->volume(m_volume);
     if (m_cache) {
-        m_cache->select(WavCache::window(m_library.folders[m_folder].tracks, m_index), m_generation);
+        m_cache->select(WavCache::window(m_directory.tracks, m_index), m_generation);
     } else {
         m_audio->prepare(track()->path, m_generation);
     }
@@ -188,13 +207,13 @@ void PlayerController::togglePlayback(const char *source) {
     transition(m_desiredPlaying ? QStringLiteral("playing") : QStringLiteral("paused"));
 }
 void PlayerController::previous() {
-    if (m_tracks.isEmpty()) return;
-    const bool wrap = m_index == 0;
+    if (m_scanning || m_tracks.isEmpty()) return;
+    const bool wrap = m_index <= 0;
     selectTrack(wrap ? int(m_tracks.size()) - 1 : m_index - 1);
     if (wrap) emit scrollRequested(QStringLiteral("bottom"));
 }
 void PlayerController::next() {
-    if (m_tracks.isEmpty()) return;
+    if (m_scanning || m_tracks.isEmpty()) return;
     const bool wrap = m_index == m_tracks.size() - 1;
     selectTrack((m_index + 1) % int(m_tracks.size()));
     if (wrap) emit scrollRequested(QStringLiteral("top"));
@@ -239,7 +258,7 @@ void PlayerController::close() {
     emit closeRequested();
 }
 QVariantMap PlayerController::diagnostics() const {
-    return {{"state", m_state}, {"generation", QVariant::fromValue(m_generation)}, {"root", m_library.rootPath},
+    return {{"state", m_state}, {"generation", QVariant::fromValue(m_generation)}, {"root", m_rootPath},
         {"track", track() ? track()->path : QString()}, {"positionSeconds", m_position},
         {"durationSeconds", m_duration}, {"volumeLinear", m_volume}, {"gpio", m_gpioStatus},
         {"audio", m_audio->diagnostics()}};

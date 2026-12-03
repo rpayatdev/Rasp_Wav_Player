@@ -16,7 +16,7 @@ Dieses Dokument beschreibt Anforderungen. Es behauptet weder bereits bestandene 
 |---|---|---|
 | F01 | Rahmenloses Vollbild beim Start. Touchoberfläche mit drei Karten ab der linken oberen Ecke mit 800 × 480, bei Platzmangel proportional verkleinert | `QmlTest::F01_kioskFullscreen` und `QmlTest::F01_F16_geometryAndRendering`. Referenzvergleich am Pi offen |
 | F02 | Stammordner über Systemdialog wählen; Abbrechen ändert laufende Wiedergabe nicht | `PlayerTest::F02_F07_F08_F11_F12_F13_F14_F15_F18_playbackContract`; tatsächlichen Systemdialog am Pi bedienen |
-| F03 | Unterordner rekursiv entdecken, als flache Liste darstellen; Rootname und relative Pfade | `CoreTest::F03_F04_libraryIsolationAndUnicode`, `PlayerTest::F03_scanReplacement` |
+| F03 | Unterordner pro Ebene anzeigen, in einen Ordner einsteigen und mit ↑ bis zum Stammordner zurückgehen. Pfadzeile und asynchrone Verzeichnisabfrage | Bibliotheks- und Controller-Tests zur Ordnernavigation, QML-Pointertest |
 | F04 | Nur WAVs direkt aus ausgewähltem Ordner, `.wav`/`.WAV`, keine rekursive Playlist | `CoreTest::F03_F04_libraryIsolationAndUnicode` |
 | F05 | Führende Zahlen vor Buchstaben, Zahlenteile numerisch, stabile Gleichstände und führende Nullen | `CoreTest::F05_naturalSort`; tatsächliche Bibliothek am Pi vergleichen |
 | F06 | Dateiname anzeigen, vollständigen Pfad bereitstellen; gleiche Namen getrennt identifizieren | `CoreTest::F06_displayName`; Pfadinformation im nativen Tooltip |
@@ -25,12 +25,12 @@ Dieses Dokument beschreibt Anforderungen. Es behauptet weder bereits bestandene 
 | F09 | BCM 27, Pull-up, Low aktiv, 12 ms Entprellung, eine Aktion pro Betätigung, GPIO-Status | `CoreTest::F09_debounce`, Pointer-/Simulationstest. 40 Starts und 20 Fortsetzungen am Pi, p95 ≤ 100 ms, kein Start über 200 ms bei bereit gemeldeten Titeln |
 | F10 | Aktuelle Zeit und Dauer als mm:ss, abgerundet, ungültig 00:00, Minuten über 59 | `CoreTest::F10_times` |
 | F11 | Seek 0–100 %, Auflösung 0,1 Prozentpunkte, Pause/Playing erhalten | Player-Vertragstest; Slider per Finger prüfen |
-| F12 | Startpegel 75 %, Schritte 1 %, lineare Abschwächung wie vorher, keine Systempegeländerung | `CoreTest::F12_volume`, Player-Vertragstest, Audio-Ausgabemessung; Anlagenpegel am Pi vergleichen |
+| F12 | Startpegel 75 %, Schritte 1 %, linearer Pegel. Skala 0–100 mit Beschriftung je 25 und Strichen je 5 Prozentpunkte, aktuelle Prozentanzeige | `CoreTest::F12_volume`, QML-Pointertest, Audio-Ausgabemessung. Anlagenpegel am Pi vergleichen |
 | F13 | Vorheriger Titel, bei erstem zum letzten, bei null pausiert vorbereiten | Player-Vertragstest und Pointertest |
 | F14 | Nächster Titel, bei letztem zum ersten, bei null pausiert vorbereiten | Player-Vertragstest und Pointertest |
 | F15 | Reguläres EOF wählt genau einmal den nächsten Titel, ohne Autoplay | Player-Vertragstest und echte libmpv-EOF-Tests |
 | F16 | Lange Titel: normal, kleiner, dann 20-Sekunden-Laufschrift; Listen mit Textkürzung | QML-Bildtest; Schrift-/Symbolvergleich am Pi |
-| F17 | Getrenntes Touchscrollen, aktueller Titel sichtbar, Ordnerwechsel nach oben, Umlauf passend nach oben/unten | QML-Verhalten und Geräteprüfung für Wischen und Listenauswahl |
+| F17 | Getrenntes Touchscrollen, aktueller Titel sichtbar, beim Zurückgehen gerade verlassener Unterordner sichtbar. Playlist-Umlauf passend nach oben oder unten | QML-Verhalten und Geräteprüfung für Wischen und Listenauswahl |
 | F18 | Vorbereitung im Hintergrund mit Statuszeile und verfügbarer Titelnavigation. Start und Seek erst ab Bereitschaft, frühe Starts werden verworfen | Player-Vertragstest, Pointertest, Audioformat-/Cachetests, p95 ≤ 300 ms von Songende bis bereit bei gecachtem Folgetitel |
 | F19 | Ordner-, Lade-, Audiofehler; geordnete Meldungen, Schließen/Escape, lesbare Dialoge | Player-Fehlertest, QML-Test mit langem Text und Escape |
 | F20 | Bestehende Desktop-Einstiege ohne Argumente, Git-Update, Erststart mit Paketprüfung, offline nutzbarer Normalstart und rückkehrbare Vorgängerversion | `PlayerTest::F20_shutdown`, `scripts/test_update.py`; Desktopziele und Rollback am Pi prüfen |

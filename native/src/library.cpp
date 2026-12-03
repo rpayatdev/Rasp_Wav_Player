@@ -6,7 +6,6 @@
 #include <unicode/coll.h>
 #include <algorithm>
 #include <cmath>
-#include <functional>
 
 namespace aos {
 QString displayName(const Track &track) { return track.name.section('/', -1); }
@@ -28,9 +27,8 @@ static int textCompare(const QString &a, const QString &b) {
     return U_FAILURE(status) ? QString::compare(a, b, Qt::CaseInsensitive) : int(result);
 }
 
-bool trackLess(const Track &a, const Track &b) {
+static bool nameLess(const QString &left, const QString &right) {
     static const QRegularExpression token(QStringLiteral("[0-9]+|[^0-9]+"));
-    const QString left = displayName(a), right = displayName(b);
     auto isDigit = [](QChar c) { return c >= QLatin1Char('0') && c <= QLatin1Char('9'); };
     const bool ld = !left.isEmpty() && isDigit(left[0]);
     const bool rd = !right.isEmpty() && isDigit(right[0]);
@@ -52,46 +50,49 @@ bool trackLess(const Track &a, const Track &b) {
     return !li.hasNext() && ri.hasNext();
 }
 
-Library scanLibrary(const QString &path, const std::shared_ptr<std::atomic_bool> &cancel) {
-    Library result;
-    const QFileInfo root(path);
-    if (!root.isDir() || !root.isReadable()) {
-        result.error = QStringLiteral("Das gewählte Verzeichnis ist nicht lesbar.");
+bool trackLess(const Track &a, const Track &b) {
+    return nameLess(displayName(a), displayName(b));
+}
+
+DirectoryListing scanDirectory(const QString &path, const QString &root,
+                               const std::shared_ptr<std::atomic_bool> &cancel) {
+    DirectoryListing result;
+    if (cancel->load()) return result;
+    QFileInfo directory(path);
+    const QString canonical = directory.canonicalFilePath();
+    const auto readable = [&directory] {
+        return directory.isDir() && directory.isReadable() && directory.isExecutable();
+    };
+    if (canonical.isEmpty() || !readable()) {
+        result.error = QStringLiteral("Der Ordner „%1“ ist nicht lesbar.").arg(path);
         return result;
     }
-    result.rootPath = root.canonicalFilePath();
-    result.rootName = root.fileName().isEmpty() ? result.rootPath : root.fileName();
-    std::function<void(const QString &, const QString &)> walk = [&](const QString &absolute, const QString &relative) {
-        if (cancel->load()) return;
-        const QFileInfo info(absolute);
-        if (!info.isDir() || !info.isReadable() || !info.isExecutable()) {
-            result.error = QStringLiteral("Verzeichnis nicht lesbar: %1").arg(relative);
-            return;
-        }
-        const qsizetype folderIndex = result.folders.size();
-        result.folders.append({relative, {}});
-        QVector<QFileInfo> children;
-        QDirIterator entries(absolute, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
-        while (entries.hasNext() && !cancel->load()) {
-            entries.next();
-            const QFileInfo file = entries.fileInfo();
-            // Avoid cycles and escaping the selected library through symlinks.
-            if (file.isSymLink()) continue;
-            if (file.isDir()) children.append(file);
-            else if (file.isFile() && file.suffix().compare(QStringLiteral("wav"), Qt::CaseInsensitive) == 0) {
-                const QString name = relative.isEmpty() ? file.fileName() : relative + '/' + file.fileName();
-                result.folders[folderIndex].tracks.append({name, file.absoluteFilePath(), file.size()});
-            }
-        }
-        auto &tracks = result.folders[folderIndex].tracks;
-        std::stable_sort(tracks.begin(), tracks.end(), trackLess);
-        for (const auto &child : children) {
-            if (!result.error.isEmpty() || cancel->load()) return;
-            walk(child.absoluteFilePath(), relative.isEmpty() ? child.fileName() : relative + '/' + child.fileName());
-        }
-    };
-    walk(result.rootPath, {});
+    const QString rootPrefix = root.endsWith('/') ? root : root + '/';
+    if (!root.isEmpty() && (canonical != path || (canonical != root && !canonical.startsWith(rootPrefix)))) {
+        result.error = QStringLiteral("Der Ordner „%1“ ist kein regulärer Ordner im Stammordner.").arg(path);
+        return result;
+    }
+
+    QDirIterator entries(canonical, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+    while (!cancel->load() && entries.hasNext()) {
+        entries.next();
+        const QFileInfo file = entries.fileInfo();
+        if (file.isSymLink()) continue;
+        if (file.isDir()) result.folders.append({file.fileName(), file.absoluteFilePath()});
+        else if (file.isFile() && file.suffix().compare(QStringLiteral("wav"), Qt::CaseInsensitive) == 0)
+            result.tracks.append({file.fileName(), file.absoluteFilePath(), file.size()});
+    }
     if (cancel->load()) return {};
+    directory.refresh();
+    if (!readable() || directory.canonicalFilePath() != canonical) {
+        result.error = QStringLiteral("Der Ordner „%1“ ist nicht mehr lesbar.").arg(path);
+        return result;
+    }
+    result.path = canonical;
+    std::stable_sort(result.tracks.begin(), result.tracks.end(), trackLess);
+    std::stable_sort(result.folders.begin(), result.folders.end(), [](const Folder &a, const Folder &b) {
+        return nameLess(a.name, b.name);
+    });
     return result;
 }
 

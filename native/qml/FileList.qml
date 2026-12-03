@@ -5,7 +5,6 @@ ListView {
     id: list
     property bool directoryList: false
     property int selectedIndex: -1
-    property string selectedPath: ""
     signal selected(int index, string path)
     clip: true
     spacing: directoryList ? 1.8 : 10
@@ -16,7 +15,7 @@ ListView {
         id: entry
         required property int index
         required property var modelData
-        readonly property bool current: list.directoryList ? modelData.path === list.selectedPath : index === list.selectedIndex
+        readonly property bool current: index === list.selectedIndex
         width: list.width - 6
         height: 28
         padding: 2

@@ -8,7 +8,9 @@ Die bisherige Svelte-Oberfläche, `server.js` und `button.py` bleiben als Vergle
 
 ## Bedienung
 
-Ordner wählen, dann Playlist dieses Ordners anzeigen. Nur WAVs direkt im Ordner werden in die Playlist übernommen. Unterordner sind separat auswählbar. Titelwahl und Vor/Zurück stoppen und bereiten den Titel bei null vor. Play/Pause am Bildschirm oder Taster setzt an derselben Stelle fort. Am regulären Songende wählt der Player den nächsten Titel und wartet auf Play. Startlautstärke 75 %, lineare Wirkung wie bisher.
+Stammordner wählen. Die Ordnerkarte zeigt die direkten Unterordner, die Playlist rechts die WAV-Dateien des aktuellen Ordners. Ein Tipp öffnet einen Unterordner, **↑** führt eine Ebene nach oben. Der Ordnerwechsel stoppt die Wiedergabe und bereitet den ersten Titel bei 0:00 vor. Titelwahl und Vor/Zurück stoppen ebenfalls und bereiten den gewählten Titel bei 0:00 vor. Play/Pause am Bildschirm oder am Taster setzt an derselben Stelle fort. Am regulären Songende wählt der Player den nächsten Titel und wartet auf Play.
+
+Die Lautstärkeskala zeigt 0, 25, 50, 75 und 100 mit Zwischenstrichen alle 5 Prozentpunkte. Neben „Lautstärke“ steht der eingestellte Wert. Bei jedem Programmstart beträgt er 75 %. Der Regler wirkt in Schritten von einem Prozentpunkt auf den linearen Pegel.
 
 Auf dem Pi wird der Cache beim Laden des Ordners und bei der Titelauswahl im Hintergrund aktualisiert, auch wenn am Songende automatisch der nächste Titel ausgewählt wird. Während der Vorbereitung bleibt die Navigation über die Titelliste und Vor/Zurück verfügbar. Eine kleine Statuszeile zeigt die Bereitschaft an. Sobald der gewählte Titel bereitsteht, lädt der Player beim Warten auf Play zuerst den nächsten, dann den vorherigen und bei Platz den übernächsten Titel. Play beendet laufendes Nachladen. Bei manueller Pause bleibt der Cache erhalten. Das Budget von 20 MiB reicht für drei Titel zu je 6 MiB, bei knappem RAM verkleinert der Player den Cache. Dateien über 8 MiB oder ohne Platz im Cache spielen mit begrenztem Vorlauf vom Datenträger.
 

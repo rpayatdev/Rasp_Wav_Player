@@ -75,6 +75,86 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape); QTRY_VERIFY(player.errors().isEmpty());
         QCOMPARE(qmlWarnings.size(), 0);
     }
+    void F03_F12_folderNavigationAndVolume() {
+        FakeAudio audio;
+        audio.autoReady = true;
+        PlayerController player(&audio);
+        QVERIFY(player.initialize());
+        GpioButton gpio(true);
+        QQmlApplicationEngine qml;
+        QSignalSpy qmlWarnings(&qml, &QQmlEngine::warnings);
+        qml.rootContext()->setContextProperty("player", &player);
+        qml.rootContext()->setContextProperty("gpio", &gpio);
+        qml.rootContext()->setContextProperty("windowed", true);
+        qml.rootContext()->setContextProperty("fontPointScale", 72.0 / QGuiApplication::primaryScreen()->logicalDotsPerInch());
+        qml.load(QUrl("qrc:/qml/Main.qml"));
+        QCOMPARE(qml.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(qml.rootObjects().first());
+        QVERIFY(window);
+
+        auto *slider = window->findChild<QQuickItem *>("volumeSlider");
+        auto *scale = window->findChild<QQuickItem *>("volumeScale");
+        auto *value = window->findChild<QQuickItem *>("volumeValue");
+        QVERIFY(slider && scale && value);
+        auto *handle = qobject_cast<QQuickItem *>(slider->property("handle").value<QObject *>());
+        QVERIFY(handle);
+        QCOMPARE(value->property("text").toString(), QString("75 %"));
+        QCOMPARE(audio.lastVolume, 0.75);
+        const auto scaleItem = [scale](const QString &name) -> QQuickItem * {
+            for (auto *delegate : scale->childItems())
+                for (auto *child : delegate->childItems())
+                    if (child->objectName() == name) return child;
+            return nullptr;
+        };
+        for (int percent = 0; percent <= 100; percent += 5) {
+            const QString text = QString::number(percent);
+            auto *tick = scaleItem("volumeTick" + text);
+            auto *mark = scaleItem("volumeMark" + text);
+            QVERIFY(tick && mark);
+            QCOMPARE(mark->isVisible(), percent % 25 == 0);
+            QCOMPARE(tick->height(), percent % 25 == 0 ? 8.0 : 4.0);
+            if (percent % 25 != 0) continue;
+            QCOMPARE(mark->property("text").toString(), text);
+            const qreal tickCenter = tick->mapToScene(QPointF(tick->width() / 2, 0)).x();
+            const qreal sliderCenter = slider->mapToScene(QPointF(0, slider->height() / 2)).y();
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPointF(tickCenter, sliderCenter).toPoint());
+            QCOMPARE(player.volumeLinear(), percent / 100.0);
+            QCOMPARE(value->property("text").toString(), text + " %");
+            const qreal handleCenter = handle->mapToScene(QPointF(handle->width() / 2, 0)).x();
+            QVERIFY(qAbs(handleCenter - tickCenter) < 0.6);
+        }
+
+        QTemporaryDir directory;
+        QVERIFY(fixtureFile(directory.filePath("Intro.wav")));
+        for (int n = 1; n <= 15; ++n) QVERIFY(QDir(directory.path()).mkdir(QString("Set %1").arg(n)));
+        QVERIFY(fixtureFile(directory.filePath("Set 16/Song.wav")));
+        QVERIFY(fixtureFile(directory.filePath("Set 16/Zugabe/Finale.wav")));
+        auto *folders = window->findChild<QQuickItem *>("folderList");
+        auto *parentButton = window->findChild<QQuickItem *>("parentFolderButton");
+        auto *path = window->findChild<QQuickItem *>("folderPath");
+        QVERIFY(folders && parentButton && path);
+        player.loadRoot(QUrl::fromLocalFile(directory.path()));
+        QTRY_VERIFY(player.ready());
+        QVERIFY(!parentButton->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(folders, "positionViewAtEnd"));
+        QTRY_VERIFY(folders->property("contentY").toDouble() > 0);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(366, 432));
+        QTRY_COMPARE(player.selectedDirectory(), QString("Set 16"));
+        QCOMPARE(path->property("text").toString(), player.rootName() + "/Set 16");
+        QCOMPARE(player.tracks().size(), 1);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(366, 160));
+        QTRY_COMPARE(player.selectedDirectory(), QString("Set 16/Zugabe"));
+        const QPoint parentCenter = parentButton->mapToScene(QPointF(parentButton->width() / 2,
+                                                                      parentButton->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, parentCenter);
+        QTRY_COMPARE(player.selectedDirectory(), QString("Set 16"));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, parentCenter);
+        QTRY_VERIFY(player.selectedDirectory().isEmpty());
+        QVERIFY(!parentButton->isEnabled());
+        QTRY_COMPARE(folders->property("selectedIndex").toInt(), 15);
+        QTRY_VERIFY(folders->property("contentY").toDouble() > 0);
+        QCOMPARE(qmlWarnings.size(), 0);
+    }
     void F01_kioskFullscreen() {
         FakeAudio audio;
         PlayerController player(&audio);

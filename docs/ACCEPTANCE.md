@@ -23,13 +23,13 @@ Ergebnisse mit Datum, Commit und Name des Testers in eine Kopie dieser Tabelle e
 | Auf einem größeren Display beginnt die 800 × 480 große Bedienoberfläche links oben. Der übrige Bildschirm zeigt die Hintergrundfarbe | F01 | OFFEN |
 | Karten, Schrift, Symbole, Farben, Tasten und Dialoge mit Referenz vergleichen; Geometrieabweichung höchstens 1 px | F01, F16–F19 | OFFEN |
 | Systemdialog öffnen und abbrechen; danach bestätigte Ordnerwahl | F02 | OFFEN |
-| Unterordner, leere Ordner, WAV/WAV-Großschreibung, keine rekursive Playlist | F03–F04 | OFFEN |
+| Über zwei Unterordner einsteigen und mit ↑ zurückgehen. Jede Ebene zeigt ihre Unterordner und rechts nur ihre WAVs. Leere und entfernte Ordner prüfen | F03–F04 | OFFEN |
 | Reihenfolge inklusive 01/1/2/10, A2/A10 und Umlauten gegen bestehende Bibliothek vergleichen | F05–F06 | OFFEN |
 | Titelwahl, erneute Wahl desselben Titels, Vor/Zurück stoppen und setzen auf null | F07, F13–F14 | OFFEN |
 | Play/Pause setzt an derselben Stelle fort. 40 GPIO-Starts und 20 Fortsetzungen an der Anlage messen. Für bereite Titel p95 ≤ 100 ms, kein Start über 200 ms | F08–F09 | OFFEN |
 | Taster beim Programmstart gehalten, lang gehalten, schnell mehrfach betätigt | F09, R08 | OFFEN |
 | Zeit, Seek bei 0/50/100 %, Verhalten bei Pause und Wiedergabe | F10–F11 | OFFEN |
-| 0/25/75/100 % Lautstärke mit alter Installation vergleichen; kein Systempegel verändert | F12, R05 | OFFEN |
+| Lautstärkeskala per Touch prüfen, Startwert 75 % und Anzeige 0/25/50/75/100 %. Anlagenpegel mit alter Installation vergleichen | F12, R05 | OFFEN |
 | Reguläres Songende und letztes Lied: nächster Titel ausgewählt, kein Autoplay | F15 | OFFEN |
 | Lange Titel, Touchscrollen und Scrollposition bei Umlauf | F16–F17 | OFFEN |
 | Frühe Startversuche während des Ladens führen später zu keinem Start | F18 | OFFEN |

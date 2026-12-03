@@ -73,16 +73,43 @@ private slots:
         QTemporaryDir directory; QVERIFY(directory.isValid());
         QVERIFY(fixtureFile(directory.path() + "/01 Grüße ' & < >.WAV"));
         QVERIFY(fixtureFile(directory.path() + "/ignore.mp3"));
-        QVERIFY(fixtureFile(directory.path() + "/Unterordner/02 Grüße.wav"));
-        QDir().mkpath(directory.path() + "/Leer");
-        QFile::link(directory.path(), directory.path() + "/cycle");
-        const auto library = aos::scanLibrary(directory.path(), std::make_shared<std::atomic_bool>(false));
-        QVERIFY(library.error.isEmpty()); QCOMPARE(library.folders.size(), 3);
-        QCOMPARE(library.folders[0].tracks.size(), 1);
-        QCOMPARE(library.folders[0].tracks[0].name, QString("01 Grüße ' & < >.WAV"));
-        QVERIFY(QFileInfo::exists(library.folders[0].tracks[0].path));
-        QVERIFY(aos::scanLibrary(directory.path() + "/missing", std::make_shared<std::atomic_bool>(false)).error.size() > 0);
-        QVERIFY(aos::scanLibrary(directory.path(), std::make_shared<std::atomic_bool>(true)).folders.isEmpty());
+        QVERIFY(fixtureFile(directory.path() + "/Set 10/Song.wav"));
+        QVERIFY(fixtureFile(directory.path() + "/Set 2/Song.wav"));
+        QVERIFY(fixtureFile(directory.path() + "/Set 2/Zugabe/Finale.wav"));
+        QVERIFY(QDir().mkpath(directory.path() + "/Leer"));
+        QVERIFY(QFile::link(directory.path(), directory.path() + "/cycle"));
+        const auto cancel = std::make_shared<std::atomic_bool>(false);
+        const auto root = aos::scanDirectory(directory.path(), {}, cancel);
+        QVERIFY(root.error.isEmpty());
+        QCOMPARE(root.folders.size(), 3);
+        QCOMPARE(root.folders[0].name, QString("Leer"));
+        QCOMPARE(root.folders[1].name, QString("Set 2"));
+        QCOMPARE(root.folders[2].name, QString("Set 10"));
+        QCOMPARE(root.tracks.size(), 1);
+        QCOMPARE(root.tracks[0].name, QString("01 Grüße ' & < >.WAV"));
+        QVERIFY(QFileInfo::exists(root.tracks[0].path));
+
+        const auto empty = aos::scanDirectory(root.folders[0].path, root.path, cancel);
+        QVERIFY(empty.error.isEmpty());
+        QVERIFY(empty.tracks.isEmpty());
+        QVERIFY(empty.folders.isEmpty());
+
+        const auto set = aos::scanDirectory(root.folders[1].path, root.path, cancel);
+        QVERIFY(set.error.isEmpty());
+        QCOMPARE(set.tracks.size(), 1);
+        QCOMPARE(set.tracks[0].path, root.path + "/Set 2/Song.wav");
+        QCOMPARE(set.folders.size(), 1);
+        const auto encore = aos::scanDirectory(set.folders[0].path, root.path, cancel);
+        QVERIFY(encore.error.isEmpty());
+        QCOMPARE(encore.tracks.size(), 1);
+        QCOMPARE(encore.tracks[0].name, QString("Finale.wav"));
+
+        QVERIFY(!aos::scanDirectory(root.path + "/missing", root.path, cancel).error.isEmpty());
+        QVERIFY(!aos::scanDirectory(root.path + "/cycle", root.path, cancel).error.isEmpty());
+        QTemporaryDir outside;
+        QVERIFY(!aos::scanDirectory(QFileInfo(outside.path()).canonicalFilePath(), root.path, cancel).error.isEmpty());
+        cancel->store(true);
+        QVERIFY(aos::scanDirectory(root.path, root.path, cancel).path.isEmpty());
     }
     void F05_naturalSort() {
         QVector<aos::Track> tracks;
